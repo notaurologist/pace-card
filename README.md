@@ -2,7 +2,7 @@
 
 Target erg splits from your test results. Enter a test (1k, 2k, 6k, 20 min, 30 min or custom), then set a target as a **percentage of that test's power** or as **your 2k split plus seconds**. The page shows the split to hold, the watts, and the training zone (UT2 to AN) with stroke rate, heart rate and sample sessions.
 
-The card shows the test it's based on. **Other tests** lists your earlier tests, newest first, so you can switch to one; **+ New test** adds a test, which then becomes the one in use.
+The card at the top shows the test in use, with its date, split and watts. Tap it to switch to another test (newest first), edit this one, or add a new one, which then becomes the one in use. The zone strip's 2k label says which 2k the zones come from when it isn't the test in use.
 
 It's a static site with no build step and no backend. Tests are saved in each rower's own browser (`localStorage`) and never leave the device. If the saved copy can't be read, the page starts fresh, keeps the damaged copy under a separate key and says so, rather than silently stopping saving. Safari clears that storage for sites not visited in 7 days, so on iPhone, add Pace Card to the home screen (the web app manifest makes it open as a standalone app). A service worker keeps the page working without a signal.
 

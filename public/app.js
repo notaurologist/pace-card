@@ -1,18 +1,13 @@
 import {
   watts, splitOf, parseTime, parseDist, fmt, signed, ZONES, zoneMid, zoneAt, ref2k, targetSplit, valueForSplit,
-  PCT_RANGE, SEC_RANGE, PRESETS, presetFor, parseShareParams, buildShareQuery, pieceAt,
-  PIECE_MAX_DIGITS, cleanPieceDigits, pieceDigitsText, pieceFromDigits, restoreState,
+  PCT_RANGE, SEC_RANGE, PRESETS, presetFor, parseShareParams, buildShareQuery, recency,
+  restoreState,
 } from "./pace.js";
 
 const $ = (id) => document.getElementById(id);
 const KEY = "pacecard.v1";
 const fmtShort = (sec) => fmt(sec).replace(/\.0$/, "");
 const fmtDist = (m) => Math.round(m).toLocaleString("en-US");
-// Common pieces, as the digits you would enter for them.
-const PIECE_QUICK = {
-  time: [["2000", "20:00"], ["3000", "30:00"], ["4000", "40:00"], ["6000", "60:00"]],
-  dist: [["2000", "2k"], ["5000", "5k"], ["6000", "6k"], ["10000", "10k"]],
-};
 // The year is shown only when it isn't this year, so an old 2k is easy to spot.
 const fmtDate = (d) => {
   if (!d) return "";
@@ -36,7 +31,7 @@ function testLabel(t) {
 
 // ---- state (saved on this device only) ----
 const EXAMPLE = { id: "example", kind: "time", time: 1200, dist: 4500, createdAt: 0, example: true };
-const DEFAULTS = { tests: [EXAMPLE], sel: "example", mode: "pct", pct: 65, sec: 18, maxhr: "", pieceKind: "time", piece: { time: "", dist: "" } };
+const DEFAULTS = { tests: [EXAMPLE], sel: "example", mode: "pct", pct: 65, sec: 18, maxhr: "" };
 const NOT_SAVING = "Your browser isn't saving data for this page, so your tests will be lost when you close it.";
 let storageOk = true, raw = null;
 try { raw = localStorage.getItem(KEY); } catch (e) { storageOk = false; } // private mode or blocked storage
@@ -69,9 +64,16 @@ function showNotice(html, kind, action) {
 // ---- render ----
 function render() {
   const t = selTest();
-  $("chips").innerHTML = state.tests.map((x) =>
-    `<button type="button" class="chip" data-id="${x.id}" aria-pressed="${x.id === t?.id}">${testLabel(x)}${x.example ? '<span class="ex">example</span>' : x.date ? `<span class="when">${fmtDate(x.date)}</span>` : ""}</button>`
-  ).join("") + `<button type="button" class="chip add" id="addTest">+ Add test</button>`;
+  // Only the test in use shows. The others are one tap away under "Other tests", newest first.
+  const when = (x) => (x.example ? '<span class="ex">example</span>' : x.date ? `<span class="when">${fmtDate(x.date)}</span>` : "");
+  $("current").innerHTML = t ? `${testLabel(t)}${when(t)}` : "";
+  const others = state.tests.filter((x) => x.id !== t?.id).sort((a, b) => recency(b) - recency(a));
+  $("switchTest").hidden = !others.length;
+  if (!others.length) listOpen = false;
+  $("testList").hidden = !listOpen;
+  $("switchTest").setAttribute("aria-expanded", String(listOpen));
+  $("switchTest").textContent = listOpen ? "Close" : others.length === 1 ? "Other test" : `Other tests (${others.length})`;
+  $("testList").innerHTML = others.map((x) => `<button type="button" data-id="${x.id}"><span>${testLabel(x)}</span>${when(x)}</button>`).join("");
   $("exBanner").hidden = !t?.example;
 
   if (!t) {
@@ -147,33 +149,6 @@ function render() {
     return `<tr data-p="${p}" class="${state.mode === "pct" && p === state.pct ? "hit" : ""}"><td>${p}%</td><td>${fmt(ps)}</td><td>${Math.round((bw * p) / 100)}</td><td>${signed(Math.round(ps - r.split))} s</td></tr>`;
   }).join("");
 
-  // Piece at the target split
-  const pk = state.pieceKind, digits = state.piece[pk];
-  $("pkTime").setAttribute("aria-pressed", String(pk === "time"));
-  $("pkDist").setAttribute("aria-pressed", String(pk === "dist"));
-  $("piece").value = pieceDigitsText(pk, digits);
-  $("piece").placeholder = pk === "time" ? "0:00" : "0";
-  $("pieceUnit").textContent = pk === "time" ? "" : "m";
-  $("pquick").innerHTML = PIECE_QUICK[pk].map(([d, label]) =>
-    `<button type="button" data-piece="${d}" aria-pressed="${d === digits}">${label}</button>`).join("");
-  const pc = pieceFromDigits(pk, digits);
-  if (!pc) $("pieceOut").innerHTML = `<span class="phint">${pk === "time" ? "Enter a time to see how far you'll row at this split." : "Enter a distance to see how long it takes at this split."}</span>`;
-  else if (pc.error) $("pieceOut").innerHTML = `<span class="perr">${pc.error}</span>`;
-  else {
-    const res = pieceAt(s, pc);
-    $("pieceOut").innerHTML = pc.kind === "time"
-      ? `<b>${fmtDist(res.dist)} m</b> at this split`
-      : `<b>${fmt(res.time)}</b> at this split`;
-  }
-  $("pieceAt").textContent = `at ${fmt(s)}/500m`;
-  // On the card, only a one-line summary: the full entry opens in a dialog.
-  if (pc && !pc.error) {
-    const res = pieceAt(s, pc);
-    $("pieceSum").innerHTML = pc.kind === "time"
-      ? `${pieceDigitsText("time", digits)} → <b>${fmtDist(res.dist)} m</b>`
-      : `${pieceDigitsText("dist", digits)} m → <b>${fmt(res.time)}</b>`;
-  } else $("pieceSum").innerHTML = `<span class="phint">How far or how long at this split?</span>`;
-
   $("shareUrl").hidden = true; $("shareMsg").textContent = "";
   save();
 }
@@ -190,6 +165,7 @@ function setFromSplit(split) {
 const currentSplit = () => { const t = selTest(); return t ? targetSplit(state, t, ref2k(state.tests, t)) : NaN; };
 
 // ---- test editor ----
+let listOpen = false;
 let edId = null, edPreset = "2k";
 function openEditor(id, presetKey) {
   edId = id;
@@ -203,6 +179,7 @@ function openEditor(id, presetKey) {
   $("edErr").textContent = "";
   $("edDist").classList.remove("bad"); $("edTime").classList.remove("bad");
   $("editor").hidden = false;
+  if (listOpen) { listOpen = false; render(); }
   renderPresets(); applyPreset();
   const p = PRESETS.find((x) => x.key === edPreset);
   (p.kind === "time" ? $("edDist") : $("edTime")).focus();
@@ -267,10 +244,11 @@ $("edDelete").addEventListener("click", () => {
 });
 for (const id of ["edDist", "edTime"]) $(id).addEventListener("input", () => { $(id).classList.remove("bad"); $("edErr").textContent = ""; });
 
-$("chips").addEventListener("click", (e) => {
-  if (e.target.closest("#addTest")) return openEditor(null);
+$("addTest").addEventListener("click", () => openEditor(null));
+$("switchTest").addEventListener("click", () => { listOpen = !listOpen; render(); });
+$("testList").addEventListener("click", (e) => {
   const b = e.target.closest("[data-id]"); if (!b) return;
-  state.sel = b.dataset.id; $("editor").hidden = true; render();
+  state.sel = b.dataset.id; listOpen = false; $("editor").hidden = true; render();
 });
 $("basis").addEventListener("click", (e) => { const b = e.target.closest("[data-edit]"); if (b) openEditor(b.dataset.edit); });
 
@@ -296,45 +274,6 @@ $("tval").addEventListener("input", () => {
 });
 $("tval").addEventListener("blur", render);
 $("maxhr").addEventListener("input", () => { state.maxhr = $("maxhr").value.replace(/\D/g, ""); render(); });
-// Typing works like a PM5: digits fill in from the right and the separators are drawn for you.
-$("piece").addEventListener("input", (e) => {
-  const k = state.pieceKind, cur = state.piece[k];
-  let d = String($("piece").value).replace(/\D/g, "").replace(/^0+/, "");
-  if (e.inputType && e.inputType.startsWith("delete") && d === cur) d = cur.slice(0, -1); // only a ":" or "," went
-  if (d.length > PIECE_MAX_DIGITS[k]) d = cur; // full: ignore further digits, as the monitor does
-  state.piece[k] = cleanPieceDigits(k, d);
-  render();
-  caretToEnd();
-});
-// Digits always go in at the right, so keep the caret there. Deferred, because the browser can move it after
-// an input event that rewrote the value.
-function caretToEnd() {
-  const el = $("piece"), put = () => { const n = el.value.length; el.setSelectionRange(n, n); };
-  put(); setTimeout(put, 0);
-}
-$("piece").addEventListener("focus", caretToEnd);
-$("pieceOpen").addEventListener("click", () => {
-  render();
-  $("pieceDlg").showModal();
-  $("piece").focus(); // brings up the number pad straight away
-});
-// Tapping the dimmed backdrop closes the dialog, as Done does.
-$("pieceDlg").addEventListener("click", (e) => {
-  const r = $("pieceDlg").getBoundingClientRect();
-  const out = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-  if (e.target === $("pieceDlg") && out) $("pieceDlg").close();
-});
-$("pieceDlg").addEventListener("close", render);
-$("pieceClear").addEventListener("click", () => { state.piece[state.pieceKind] = ""; render(); $("piece").focus(); });
-$("pkTime").addEventListener("click", () => { state.pieceKind = "time"; render(); });
-$("pkDist").addEventListener("click", () => { state.pieceKind = "dist"; render(); });
-$("pquick").addEventListener("click", (e) => {
-  const b = e.target.closest("[data-piece]"); if (!b) return;
-  const k = state.pieceKind;
-  // Tapping the piece already shown clears it.
-  state.piece[k] = state.piece[k] === b.dataset.piece ? "" : b.dataset.piece;
-  render();
-});
 
 // ---- zone strip: drag, or tap a zone ----
 const strip = $("strip");

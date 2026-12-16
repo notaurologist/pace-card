@@ -93,7 +93,7 @@ function render() {
       : `Using your most recent 2k: <b>${fmt(r.test.time)}</b> (${fmt(r.split)} /500m)${r.test.date ? ", " + fmtDate(r.test.date) : ""} · <button type="button" data-edit="${r.test.id}">Edit</button>`;
   } else {
     // Zones always come from the most recent 2k, which may not be the test selected here, so say which one.
-    const zsrc = r.est ? `Zones use a 2k estimated from this test (${fmt(r.split)} /500m).`
+    const zsrc = r.est ? `Zones use a 2k estimated from this test (${fmt(r.split)} /500m). It's a rough rule of thumb that can be off by several seconds; a saved 2k is better.`
       : r.test.id === t.id ? ""
       : `Zones use your 2k ${r.test.date ? "from " + fmtDate(r.test.date) : "(most recent)"}: <b>${fmt(r.test.time)}</b> (${fmt(r.split)} /500m) · <button type="button" data-edit="${r.test.id}">Edit</button>`;
     $("basis").innerHTML = `Test split <b>${fmt(bs)}</b> /500m · ${Math.round(bw)} W · ${edit}` + (zsrc ? `<span class="zsrc">${zsrc}</span>` : "");

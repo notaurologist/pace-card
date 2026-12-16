@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  watts, splitFromWatts, splitOf, paul2kSplit, parseTime, parseDist, fmt, zoneAt, latest2k, ref2k,
+  watts, splitFromWatts, splitOf, paul2kSplit, parseTime, parseDist, fmt, zoneAt, latest2k, ref2k, ZONES,
   targetSplit, valueForSplit, parseShareParams, buildShareQuery, presetFor, PCT_RANGE, restoreState,
 } from "../public/pace.js";
 
@@ -169,4 +169,22 @@ test("restoreState: settings from older versions, like the piece, are not carrie
   const r = restoreState(JSON.stringify({ tests: [twoK], pieceKind: "dist", piece: { time: "6000", dist: "5000" } }), DEFAULTS);
   assert.equal("piece" in r.state, false);
   assert.equal("pieceKind" in r.state, false);
+});
+
+// One worked value per zone row, as written in the README's tables: offsets from the 2k split, % of max HR, stroke rate.
+test("each zone row at a 2:05.1 2k and max HR 180", () => {
+  const twoK = 125.1, max = 180;
+  const row = (id) => {
+    const z = ZONES.find((x) => x.id === id);
+    return {
+      pace: z.off.map((o) => (o === null ? null : fmt(twoK + o))),
+      bpm: z.hr && z.hr.map((p) => Math.round((max * p) / 100)),
+      rate: z.rate,
+    };
+  };
+  assert.deepEqual(row("UT2"), { pace: ["2:25.1", "2:35.1"], bpm: [99, 126], rate: "18–20" });
+  assert.deepEqual(row("UT1"), { pace: ["2:17.1", "2:23.1"], bpm: [126, 144], rate: "20–24" });
+  assert.deepEqual(row("AT"), { pace: ["2:10.1", "2:15.1"], bpm: [144, 153], rate: "24–28" });
+  assert.deepEqual(row("TR"), { pace: ["2:03.1", "2:07.1"], bpm: [153, 171], rate: "28–32" });
+  assert.deepEqual(row("AN"), { pace: [null, "2:00.1"], bpm: null, rate: "32–38" });
 });

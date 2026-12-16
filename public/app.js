@@ -1,7 +1,7 @@
 import {
   watts, splitOf, parseTime, parseDist, fmt, signed, ZONES, zoneMid, zoneAt, ref2k, targetSplit, valueForSplit,
-  PCT_RANGE, SEC_RANGE, PRESETS, presetFor, parseShareParams, buildShareQuery, parsePiece, pieceAt,
-  PIECE_MAX_DIGITS, cleanPieceDigits, pieceDigitsText, pieceFromDigits, pieceToDigits,
+  PCT_RANGE, SEC_RANGE, PRESETS, presetFor, parseShareParams, buildShareQuery, pieceAt,
+  PIECE_MAX_DIGITS, cleanPieceDigits, pieceDigitsText, pieceFromDigits, restoreState,
 } from "./pace.js";
 
 const $ = (id) => document.getElementById(id);
@@ -36,23 +36,25 @@ function testLabel(t) {
 
 // ---- state (saved on this device only) ----
 const EXAMPLE = { id: "example", kind: "time", time: 1200, dist: 4500, createdAt: 0, example: true };
-let state = { tests: [EXAMPLE], sel: "example", mode: "pct", pct: 65, sec: 18, maxhr: "", pieceKind: "time", piece: { time: "", dist: "" } };
-let storageOk = true;
-try {
-  const saved = JSON.parse(localStorage.getItem(KEY) || "null");
-  if (saved && Array.isArray(saved.tests)) state = { ...state, ...saved };
-  // Earlier versions kept the piece as typed text ("60:00", "5k"): carry it over as digits.
-  if (typeof state.piece === "string") {
-    const old = parsePiece(state.piece);
-    state.piece = { time: "", dist: "" };
-    if (old && !old.error) { state.pieceKind = old.kind; state.piece[old.kind] = pieceToDigits(old); }
-  } else state.piece = { time: "", dist: "", ...state.piece };
-} catch (e) {
-  storageOk = false; // Private mode or blocked storage: the page still works, tests just aren't kept.
+const DEFAULTS = { tests: [EXAMPLE], sel: "example", mode: "pct", pct: 65, sec: 18, maxhr: "", pieceKind: "time", piece: { time: "", dist: "" } };
+const NOT_SAVING = "Your browser isn't saving data for this page, so your tests will be lost when you close it.";
+let storageOk = true, raw = null;
+try { raw = localStorage.getItem(KEY); } catch (e) { storageOk = false; } // private mode or blocked storage
+const restored = restoreState(raw, DEFAULTS);
+let state = restored.state;
+let loadNotice = storageOk ? null : NOT_SAVING;
+if (restored.unreadable || restored.dropped) {
+  // Keep the damaged copy beside the real key, so it isn't lost when the cleaned state is saved over it.
+  try { localStorage.setItem(KEY + ".unreadable", raw); } catch (e) { /* best effort: the notice still shows */ }
+}
+if (restored.unreadable) {
+  loadNotice = "Your saved tests couldn't be read, so Pace Card started fresh. New tests will be saved as usual.";
+} else if (restored.dropped) {
+  loadNotice = `${restored.dropped === 1 ? "One saved test" : `${restored.dropped} saved tests`} couldn't be read and ${restored.dropped === 1 ? "was" : "were"} left out.`;
 }
 function save() {
   if (!storageOk) return;
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { storageOk = false; showNotice("Your browser isn't saving data for this page, so your tests will be lost when you close it.", "warn"); }
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { storageOk = false; showNotice(NOT_SAVING, "warn"); }
 }
 const selTest = () => state.tests.find((t) => t.id === state.sel) || state.tests[0] || null;
 
@@ -410,6 +412,8 @@ function applyLink() {
 }
 
 applyLink();
+// A problem with saved tests matters more than a link's target, so it shows last and stays.
+if (loadNotice) showNotice(loadNotice, "warn");
 render();
 
 // Ask the browser not to clear saved tests under storage pressure or Safari's 7-day limit on script-written

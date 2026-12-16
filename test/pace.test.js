@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   watts, splitFromWatts, splitOf, paul2kSplit, parseTime, parseDist, fmt, zoneAt, latest2k, ref2k,
   targetSplit, valueForSplit, parseShareParams, buildShareQuery, presetFor, PCT_RANGE, parsePiece, pieceAt,
-  cleanPieceDigits, pieceDigitsText, pieceFromDigits, pieceToDigits,
+  cleanPieceDigits, pieceDigitsText, pieceFromDigits, pieceToDigits, restoreState,
 } from "../public/pace.js";
 
 const near = (a, b, tol = 0.05) => assert.ok(Math.abs(a - b) <= tol, `${a} not within ${tol} of ${b}`);
@@ -162,4 +162,55 @@ test("piece digits fill in from the right like a PM5", () => {
   assert.deepEqual(pieceFromDigits("dist", "5000"), { kind: "dist", dist: 5000 });
   for (const p of [{ kind: "time", time: 3600 }, { kind: "time", time: 5400 }, { kind: "time", time: 95 }, { kind: "dist", dist: 5000 }])
     assert.deepEqual(pieceFromDigits(p.kind, pieceToDigits(p)), p);
+});
+
+const DEFAULTS = {
+  tests: [{ id: "example", kind: "time", time: 1200, dist: 4500, createdAt: 0, example: true }],
+  sel: "example", mode: "pct", pct: 65, sec: 18, maxhr: "", pieceKind: "time", piece: { time: "", dist: "" },
+};
+const twoK = { id: "t1", kind: "dist", dist: 2000, time: 420, createdAt: 5, date: "2026-11-25" };
+
+test("restoreState: nothing saved gives the defaults with no notice", () => {
+  for (const raw of [null, ""]) assert.deepEqual(restoreState(raw, DEFAULTS), { state: DEFAULTS, unreadable: false, dropped: 0 });
+});
+
+test("restoreState: an unreadable copy is reported, not treated as blocked storage", () => {
+  for (const raw of ["{not json", "42", "null", '{"tests":"x"}', "[]"]) {
+    const r = restoreState(raw, DEFAULTS);
+    assert.equal(r.unreadable, true, raw);
+    assert.deepEqual(r.state, DEFAULTS);
+  }
+});
+
+test("restoreState: a good copy comes back as saved", () => {
+  const saved = { tests: [twoK], sel: "t1", mode: "sec", pct: 70, sec: -4, maxhr: "188", pieceKind: "dist", piece: { time: "6000", dist: "5000" } };
+  const r = restoreState(JSON.stringify(saved), DEFAULTS);
+  assert.deepEqual(r, { state: saved, unreadable: false, dropped: 0 });
+});
+
+test("restoreState: damaged tests are dropped and counted; the example returns if none are left", () => {
+  const bad = [{ id: "a", kind: "dist", dist: 2000, time: "7:00" }, { id: "b", kind: "row", dist: 2000, time: 420 }, { kind: "dist", dist: 2000, time: 420 }, null];
+  let r = restoreState(JSON.stringify({ tests: [twoK, ...bad], sel: "a" }), DEFAULTS);
+  assert.deepEqual(r.state.tests, [twoK]);
+  assert.equal(r.state.sel, "t1"); // the selected test was dropped, so the first one left is selected
+  assert.equal(r.dropped, 4);
+  r = restoreState(JSON.stringify({ tests: bad }), DEFAULTS);
+  assert.deepEqual(r.state.tests, DEFAULTS.tests);
+  assert.equal(r.state.sel, "example");
+});
+
+test("restoreState: out-of-range or wrong-type settings fall back or clamp", () => {
+  const r = restoreState(JSON.stringify({ tests: [twoK], mode: "watts", pct: 900, sec: "x", maxhr: 190, pieceKind: "laps", piece: { time: "00abc6000", dist: 5 } }), DEFAULTS);
+  assert.equal(r.state.mode, "pct");
+  assert.equal(r.state.pct, PCT_RANGE[1]);
+  assert.equal(r.state.sec, 18);
+  assert.equal(r.state.maxhr, "");
+  assert.equal(r.state.pieceKind, "time");
+  assert.deepEqual(r.state.piece, { time: "6000", dist: "5" });
+});
+
+test("restoreState: a piece saved as text by an older version carries over as digits", () => {
+  const r = restoreState(JSON.stringify({ tests: [twoK], piece: "5k" }), DEFAULTS);
+  assert.equal(r.state.pieceKind, "dist");
+  assert.deepEqual(r.state.piece, { time: "", dist: "5000" });
 });

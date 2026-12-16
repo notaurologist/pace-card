@@ -1,0 +1,19 @@
+# Runs the formula and saved-state tests on every pull request and every push to main.
+# Vercel deploys main with no build step, so this is the only place the tests run before a deploy.
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm test

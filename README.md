@@ -4,7 +4,7 @@ Target erg splits from your test results. Enter a test (1k, 2k, 6k, 20 min, 30 m
 
 Tap **Piece** under the target, pick **Time** or **Distance** and enter a piece to see how far you'll row in that time, or how long that distance takes, at the target split. Digits fill in from the right, like on the PM5: type 6, 0, 0, 0 for 60:00, or 5, 0, 0, 0 for 5,000 m. The buttons under the box fill in common pieces. The piece doesn't change the target.
 
-It's a static site with no build step and no backend. Tests are saved in each rower's own browser (`localStorage`) and never leave the device. Safari clears that storage for sites not visited in 7 days, so on iPhone, add Pace Card to the home screen (the web app manifest makes it open as a standalone app). A service worker keeps the page working without a signal.
+It's a static site with no build step and no backend. Tests are saved in each rower's own browser (`localStorage`) and never leave the device. If the saved copy can't be read, the page starts fresh, keeps the damaged copy under a separate key and says so, rather than silently stopping saving. Safari clears that storage for sites not visited in 7 days, so on iPhone, add Pace Card to the home screen (the web app manifest makes it open as a standalone app). A service worker keeps the page working without a signal.
 
 ## How the numbers are worked out
 
@@ -42,6 +42,8 @@ npm run dev
 ```
 
 `npm run dev` serves `public/` at http://localhost:5173.
+
+GitHub Actions runs `npm test` on every pull request and push to `main` (`.github/workflows/test.yml`). Vercel deploys with no build step, so that run is the only check before a deploy.
 
 ## Deploy on Vercel
 

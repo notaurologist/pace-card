@@ -214,3 +214,50 @@ export function pieceToDigits(piece) {
   const two = (n) => String(n).padStart(2, "0");
   return cleanPieceDigits("time", h ? `${h}${two(m)}${two(s)}` : `${m}${two(s)}`);
 }
+
+// ---- saved state ----
+// What localStorage holds is checked field by field, so an old, hand-edited or damaged copy can't break the page
+// or quietly stop saving. Returns { state, unreadable, dropped }: unreadable when the copy isn't a saved state at
+// all (the caller starts fresh and says so), dropped as the number of tests left out because they were damaged.
+const TEST_KINDS = ["time", "dist", "custom"];
+const positive = (n) => typeof n === "number" && Number.isFinite(n) && n > 0;
+const validTest = (t) =>
+  t && typeof t === "object" && typeof t.id === "string" && t.id !== "" &&
+  TEST_KINDS.includes(t.kind) && positive(t.dist) && positive(t.time);
+
+function restorePiece(saved) {
+  // Earlier versions kept the piece as typed text ("60:00", "5k"): carry it over as digits.
+  if (typeof saved.piece === "string") {
+    const old = parsePiece(saved.piece);
+    const piece = { time: "", dist: "" };
+    if (old && !old.error) { piece[old.kind] = pieceToDigits(old); return { piece, pieceKind: old.kind }; }
+    return { piece };
+  }
+  const p = saved.piece && typeof saved.piece === "object" ? saved.piece : {};
+  return { piece: { time: cleanPieceDigits("time", p.time), dist: cleanPieceDigits("dist", p.dist) } };
+}
+
+export function restoreState(raw, defaults) {
+  if (raw == null || raw === "") return { state: defaults, unreadable: false, dropped: 0 };
+  let saved;
+  try { saved = JSON.parse(raw); } catch { saved = null; }
+  if (!saved || typeof saved !== "object" || !Array.isArray(saved.tests)) {
+    return { state: defaults, unreadable: true, dropped: 0 };
+  }
+  const kept = saved.tests.filter(validTest);
+  const tests = kept.length ? kept : defaults.tests;
+  const whole = (n, range, fallback) => (typeof n === "number" && Number.isFinite(n) ? clamp(Math.round(n), range) : fallback);
+  const { piece, pieceKind } = restorePiece(saved);
+  const state = {
+    ...defaults,
+    tests,
+    sel: tests.some((t) => t.id === saved.sel) ? saved.sel : tests[0].id,
+    mode: saved.mode === "sec" ? "sec" : saved.mode === "pct" ? "pct" : defaults.mode,
+    pct: whole(saved.pct, PCT_RANGE, defaults.pct),
+    sec: whole(saved.sec, SEC_RANGE, defaults.sec),
+    maxhr: typeof saved.maxhr === "string" ? saved.maxhr.replace(/\D/g, "").slice(0, 3) : defaults.maxhr,
+    pieceKind: pieceKind ?? (saved.pieceKind === "dist" ? "dist" : saved.pieceKind === "time" ? "time" : defaults.pieceKind),
+    piece,
+  };
+  return { state, unreadable: false, dropped: saved.tests.length - kept.length };
+}

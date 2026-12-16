@@ -77,7 +77,7 @@ export function zoneAt(off) {
   return { zone: ZONES[ZONES.length - 1] };
 }
 
-const recency = (t) => (t.date ? Date.parse(t.date + "T12:00:00Z") : t.createdAt ?? 0);
+export const recency = (t) => (t.date ? Date.parse(t.date + "T12:00:00Z") : t.createdAt ?? 0);
 export const is2k = (t) => t.kind === "dist" && t.dist === 2000;
 
 // Most recent 2k by test date (entry time when there is no date).
@@ -155,66 +155,6 @@ export function buildShareQuery({ mode, pct, sec }, testKey) {
   return "?" + q.toString();
 }
 
-// A piece to row at the target split. "60:00", "1:00:00" or "60 min" is a time; "5000", "5,000 m" or "5k" is a
-// distance. Returns null when blank, { kind: "time", time } or { kind: "dist", dist }, or { error } when unclear.
-export function parsePiece(str) {
-  const s = String(str ?? "").trim().toLowerCase();
-  if (!s) return null;
-  const bad = { error: "Enter a time like 60:00 or 60 min, or a distance like 5000 or 5k." };
-  if (s.includes(":")) { const time = parseTime(s); return Number.isFinite(time) ? { kind: "time", time } : bad; }
-  let m = s.match(/^(\d+(?:\.\d+)?)\s*(?:min|mins|minutes)$/);
-  if (m) { const time = Number(m[1]) * 60; return time > 0 ? { kind: "time", time } : bad; }
-  m = s.match(/^(\d+(?:\.\d+)?)\s*k$/);
-  if (m) { const dist = Number(m[1]) * 1000; return dist > 0 ? { kind: "dist", dist } : bad; }
-  const dist = parseDist(s.replace(/\s*m$/, ""));
-  if (!Number.isFinite(dist)) return bad;
-  // A bare small number is almost always minutes typed without a unit, and 60 m is never a piece.
-  if (dist < 100) return { error: `For ${s} minutes, enter ${s}:00 or ${s} min.` };
-  return { kind: "dist", dist };
-}
-
-// What a piece comes to at a split: the distance covered in a timed piece, or the time for a distance.
-export const pieceAt = (split, piece) =>
-  piece.kind === "time" ? { dist: (piece.time / split) * 500 } : { time: (piece.dist / 500) * split };
-
-// PM5-style piece entry: digits fill in from the right. Time digits read as h:mm:ss (6000 is 60:00, 10000 is
-// 1:00:00), distance digits as metres. Leading zeros are dropped, and entry stops at the most digits a piece needs.
-export const PIECE_MAX_DIGITS = { time: 5, dist: 6 };
-export const cleanPieceDigits = (kind, str) =>
-  String(str ?? "").replace(/\D/g, "").replace(/^0+/, "").slice(0, PIECE_MAX_DIGITS[kind]);
-
-function timeParts(digits) {
-  const d = digits.padStart(3, "0");
-  const ss = d.slice(-2), rest = d.slice(0, -2);
-  return rest.length <= 2 ? { h: 0, m: rest, ss } : { h: Number(rest.slice(0, -2)), m: rest.slice(-2), ss };
-}
-
-// How the digits show in the box: "0:06", "60:00", "1:00:00", or "5,000".
-export function pieceDigitsText(kind, digits) {
-  if (!digits) return "";
-  if (kind === "dist") return Number(digits).toLocaleString("en-US");
-  const { h, m, ss } = timeParts(digits);
-  return h ? `${h}:${m}:${ss}` : `${Number(m)}:${ss}`;
-}
-
-// The piece the digits describe: null when blank, { kind, time } or { kind, dist }, or { error }.
-export function pieceFromDigits(kind, digits) {
-  if (!digits) return null;
-  if (kind === "dist") return { kind: "dist", dist: Number(digits) };
-  const { h, m, ss } = timeParts(digits);
-  if (Number(ss) > 59) return { error: "Seconds go up to 59." };
-  if (h && Number(m) > 59) return { error: "Minutes go up to 59 after the hour." };
-  return { kind: "time", time: h * 3600 + Number(m) * 60 + Number(ss) };
-}
-
-// The digits that enter a piece, the reverse of pieceFromDigits. Used to carry over a piece typed as text.
-export function pieceToDigits(piece) {
-  if (piece.kind === "dist") return cleanPieceDigits("dist", String(Math.round(piece.dist)));
-  const t = Math.round(piece.time), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
-  const two = (n) => String(n).padStart(2, "0");
-  return cleanPieceDigits("time", h ? `${h}${two(m)}${two(s)}` : `${m}${two(s)}`);
-}
-
 // ---- saved state ----
 // What localStorage holds is checked field by field, so an old, hand-edited or damaged copy can't break the page
 // or quietly stop saving. Returns { state, unreadable, dropped }: unreadable when the copy isn't a saved state at
@@ -224,18 +164,6 @@ const positive = (n) => typeof n === "number" && Number.isFinite(n) && n > 0;
 const validTest = (t) =>
   t && typeof t === "object" && typeof t.id === "string" && t.id !== "" &&
   TEST_KINDS.includes(t.kind) && positive(t.dist) && positive(t.time);
-
-function restorePiece(saved) {
-  // Earlier versions kept the piece as typed text ("60:00", "5k"): carry it over as digits.
-  if (typeof saved.piece === "string") {
-    const old = parsePiece(saved.piece);
-    const piece = { time: "", dist: "" };
-    if (old && !old.error) { piece[old.kind] = pieceToDigits(old); return { piece, pieceKind: old.kind }; }
-    return { piece };
-  }
-  const p = saved.piece && typeof saved.piece === "object" ? saved.piece : {};
-  return { piece: { time: cleanPieceDigits("time", p.time), dist: cleanPieceDigits("dist", p.dist) } };
-}
 
 export function restoreState(raw, defaults) {
   if (raw == null || raw === "") return { state: defaults, unreadable: false, dropped: 0 };
@@ -247,7 +175,6 @@ export function restoreState(raw, defaults) {
   const kept = saved.tests.filter(validTest);
   const tests = kept.length ? kept : defaults.tests;
   const whole = (n, range, fallback) => (typeof n === "number" && Number.isFinite(n) ? clamp(Math.round(n), range) : fallback);
-  const { piece, pieceKind } = restorePiece(saved);
   const state = {
     ...defaults,
     tests,
@@ -256,8 +183,6 @@ export function restoreState(raw, defaults) {
     pct: whole(saved.pct, PCT_RANGE, defaults.pct),
     sec: whole(saved.sec, SEC_RANGE, defaults.sec),
     maxhr: typeof saved.maxhr === "string" ? saved.maxhr.replace(/\D/g, "").slice(0, 3) : defaults.maxhr,
-    pieceKind: pieceKind ?? (saved.pieceKind === "dist" ? "dist" : saved.pieceKind === "time" ? "time" : defaults.pieceKind),
-    piece,
   };
   return { state, unreadable: false, dropped: saved.tests.length - kept.length };
 }

@@ -2,8 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   watts, splitFromWatts, splitOf, paul2kSplit, parseTime, parseDist, fmt, zoneAt, latest2k, ref2k,
-  targetSplit, valueForSplit, parseShareParams, buildShareQuery, presetFor, PCT_RANGE, parsePiece, pieceAt,
-  cleanPieceDigits, pieceDigitsText, pieceFromDigits, pieceToDigits, restoreState,
+  targetSplit, valueForSplit, parseShareParams, buildShareQuery, presetFor, PCT_RANGE, restoreState,
 } from "../public/pace.js";
 
 const near = (a, b, tol = 0.05) => assert.ok(Math.abs(a - b) <= tol, `${a} not within ${tol} of ${b}`);
@@ -123,50 +122,9 @@ test("presetFor maps tests back to their preset", () => {
   assert.equal(presetFor({ kind: "custom", dist: 2500, time: 500 }).key, "custom");
 });
 
-test("parsePiece reads times and distances the way rowers write them", () => {
-  assert.equal(parsePiece(""), null);
-  assert.equal(parsePiece("  "), null);
-  assert.deepEqual(parsePiece("60:00"), { kind: "time", time: 3600 });
-  assert.deepEqual(parsePiece("1:00:00"), { kind: "time", time: 3600 });
-  assert.deepEqual(parsePiece("60 min"), { kind: "time", time: 3600 });
-  assert.deepEqual(parsePiece("30min"), { kind: "time", time: 1800 });
-  assert.deepEqual(parsePiece("5000"), { kind: "dist", dist: 5000 });
-  assert.deepEqual(parsePiece("5,000 m"), { kind: "dist", dist: 5000 });
-  assert.deepEqual(parsePiece("5k"), { kind: "dist", dist: 5000 });
-  assert.deepEqual(parsePiece("2.5K"), { kind: "dist", dist: 2500 });
-  assert.match(parsePiece("60").error, /60:00/);
-  for (const bad of ["abc", "7::00", "0 min", "0k", "5 km"]) assert.ok(parsePiece(bad).error, bad);
-});
-
-test("pieceAt gives distance for a timed piece and time for a distance", () => {
-  near(pieceAt(120, { kind: "time", time: 3600 }).dist, 15000, 1e-9); // 60 min at 2:00 is 15,000 m
-  near(pieceAt(105, { kind: "dist", dist: 2000 }).time, 420, 1e-9); // 2k at 1:45 is 7:00
-});
-
-test("piece digits fill in from the right like a PM5", () => {
-  assert.equal(cleanPieceDigits("time", "0060:00"), "6000");
-  assert.equal(cleanPieceDigits("time", "1234567"), "12345");
-  assert.equal(cleanPieceDigits("dist", "5,000"), "5000");
-  assert.equal(pieceDigitsText("time", ""), "");
-  assert.equal(pieceDigitsText("time", "6"), "0:06");
-  assert.equal(pieceDigitsText("time", "600"), "6:00");
-  assert.equal(pieceDigitsText("time", "6000"), "60:00");
-  assert.equal(pieceDigitsText("time", "10000"), "1:00:00");
-  assert.equal(pieceDigitsText("dist", "10000"), "10,000");
-  assert.equal(pieceFromDigits("time", ""), null);
-  assert.deepEqual(pieceFromDigits("time", "6000"), { kind: "time", time: 3600 });
-  assert.deepEqual(pieceFromDigits("time", "9000"), { kind: "time", time: 5400 }); // 90:00 is fine without hours
-  assert.deepEqual(pieceFromDigits("time", "13000"), { kind: "time", time: 5400 });
-  assert.ok(pieceFromDigits("time", "190").error);
-  assert.ok(pieceFromDigits("time", "16000").error);
-  assert.deepEqual(pieceFromDigits("dist", "5000"), { kind: "dist", dist: 5000 });
-  for (const p of [{ kind: "time", time: 3600 }, { kind: "time", time: 5400 }, { kind: "time", time: 95 }, { kind: "dist", dist: 5000 }])
-    assert.deepEqual(pieceFromDigits(p.kind, pieceToDigits(p)), p);
-});
-
 const DEFAULTS = {
   tests: [{ id: "example", kind: "time", time: 1200, dist: 4500, createdAt: 0, example: true }],
-  sel: "example", mode: "pct", pct: 65, sec: 18, maxhr: "", pieceKind: "time", piece: { time: "", dist: "" },
+  sel: "example", mode: "pct", pct: 65, sec: 18, maxhr: "",
 };
 const twoK = { id: "t1", kind: "dist", dist: 2000, time: 420, createdAt: 5, date: "2026-11-25" };
 
@@ -183,7 +141,7 @@ test("restoreState: an unreadable copy is reported, not treated as blocked stora
 });
 
 test("restoreState: a good copy comes back as saved", () => {
-  const saved = { tests: [twoK], sel: "t1", mode: "sec", pct: 70, sec: -4, maxhr: "188", pieceKind: "dist", piece: { time: "6000", dist: "5000" } };
+  const saved = { tests: [twoK], sel: "t1", mode: "sec", pct: 70, sec: -4, maxhr: "188" };
   const r = restoreState(JSON.stringify(saved), DEFAULTS);
   assert.deepEqual(r, { state: saved, unreadable: false, dropped: 0 });
 });
@@ -200,17 +158,15 @@ test("restoreState: damaged tests are dropped and counted; the example returns i
 });
 
 test("restoreState: out-of-range or wrong-type settings fall back or clamp", () => {
-  const r = restoreState(JSON.stringify({ tests: [twoK], mode: "watts", pct: 900, sec: "x", maxhr: 190, pieceKind: "laps", piece: { time: "00abc6000", dist: 5 } }), DEFAULTS);
+  const r = restoreState(JSON.stringify({ tests: [twoK], mode: "watts", pct: 900, sec: "x", maxhr: 190 }), DEFAULTS);
   assert.equal(r.state.mode, "pct");
   assert.equal(r.state.pct, PCT_RANGE[1]);
   assert.equal(r.state.sec, 18);
   assert.equal(r.state.maxhr, "");
-  assert.equal(r.state.pieceKind, "time");
-  assert.deepEqual(r.state.piece, { time: "6000", dist: "5" });
 });
 
-test("restoreState: a piece saved as text by an older version carries over as digits", () => {
-  const r = restoreState(JSON.stringify({ tests: [twoK], piece: "5k" }), DEFAULTS);
-  assert.equal(r.state.pieceKind, "dist");
-  assert.deepEqual(r.state.piece, { time: "", dist: "5000" });
+test("restoreState: settings from older versions, like the piece, are not carried over", () => {
+  const r = restoreState(JSON.stringify({ tests: [twoK], pieceKind: "dist", piece: { time: "6000", dist: "5000" } }), DEFAULTS);
+  assert.equal("piece" in r.state, false);
+  assert.equal("pieceKind" in r.state, false);
 });

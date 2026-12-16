@@ -64,20 +64,20 @@ function showNotice(html, kind, action) {
 // ---- render ----
 function render() {
   const t = selTest();
-  // Only the test in use shows. The others are one tap away under "Other tests", newest first.
+  // Only the test in use shows, as one card. Tapping it opens a menu: the other tests, newest first, then edit and add.
   const when = (x) => (x.example ? '<span class="ex">example</span>' : x.date ? `<span class="when">${fmtDate(x.date)}</span>` : "");
-  $("current").innerHTML = t ? `${testLabel(t)}${when(t)}` : "";
   const others = state.tests.filter((x) => x.id !== t?.id).sort((a, b) => recency(b) - recency(a));
-  $("switchTest").hidden = !others.length;
-  if (!others.length) listOpen = false;
-  $("testList").hidden = !listOpen;
-  $("switchTest").setAttribute("aria-expanded", String(listOpen));
-  $("switchTest").textContent = listOpen ? "Close" : others.length === 1 ? "Other test" : `Other tests (${others.length})`;
+  if (!t) listOpen = false;
+  $("testMenu").hidden = !listOpen;
+  $("testBtn").setAttribute("aria-expanded", String(listOpen));
+  $("switchLabel").hidden = $("testList").hidden = !others.length;
   $("testList").innerHTML = others.map((x) => `<button type="button" data-id="${x.id}"><span>${testLabel(x)}</span>${when(x)}</button>`).join("");
+  $("editTest").hidden = !t;
   $("exBanner").hidden = !t?.example;
 
   if (!t) {
-    $("basis").textContent = "Add a test to get started.";
+    $("current").textContent = "Add a test";
+    $("basis").textContent = "Enter an erg result to get your splits.";
     $("outSplit").innerHTML = "–<small>/500m</small>";
     $("facts").innerHTML = ""; $("strip").innerHTML = ""; $("axis").innerHTML = ""; $("tbody").innerHTML = "";
     $("zKv").innerHTML = ""; $("zTitle").textContent = "Zone";
@@ -86,18 +86,11 @@ function render() {
 
   const r = ref2k(state.tests, t);
   const bs = splitOf(t), bw = watts(bs);
-  const edit = `<button type="button" data-edit="${t.id}">Edit</button>`;
-  if (state.mode === "sec") {
-    $("basis").innerHTML = r.est
-      ? `Using a 2k estimated from your ${testName(r.test)} test: <b>${fmt(r.split)}</b> /500m · ${edit}`
-      : `Using your most recent 2k: <b>${fmt(r.test.time)}</b> (${fmt(r.split)} /500m)${r.test.date ? ", " + fmtDate(r.test.date) : ""} · <button type="button" data-edit="${r.test.id}">Edit</button>`;
-  } else {
-    // Zones always come from the most recent 2k, which may not be the test selected here, so say which one.
-    const zsrc = r.est ? `Zones use a 2k estimated from this test (${fmt(r.split)} /500m). It's a rough rule of thumb that can be off by several seconds; a saved 2k is better.`
-      : r.test.id === t.id ? ""
-      : `Zones use your 2k ${r.test.date ? "from " + fmtDate(r.test.date) : "(most recent)"}: <b>${fmt(r.test.time)}</b> (${fmt(r.split)} /500m) · <button type="button" data-edit="${r.test.id}">Edit</button>`;
-    $("basis").innerHTML = `Test split <b>${fmt(bs)}</b> /500m · ${Math.round(bw)} W · ${edit}` + (zsrc ? `<span class="zsrc">${zsrc}</span>` : "");
-  }
+  $("current").innerHTML = testLabel(t);
+  $("basis").innerHTML = [t.example ? "Example" : t.date ? fmtDate(t.date) : "", `${fmt(bs)} /500m`, `${Math.round(bw)} W`].filter(Boolean).join(" · ");
+  // Zones come from the most recent 2k, which may not be this test. The strip's axis names it; an estimate gets a caution.
+  $("estNote").hidden = !r.est;
+  $("estNote").textContent = r.est ? `No 2k is saved, so zones use a 2k estimated from your ${testName(r.test)} test (${fmt(r.split)} /500m). It's a rough rule of thumb that can be off by several seconds; a saved 2k is better.` : "";
 
   // Answer
   const s = targetSplit(state, t, r), w = watts(s), off = s - r.split, zr = zoneAt(off);
@@ -125,7 +118,7 @@ function render() {
   }).join("") + `<div class="marker" style="left:${xOf(off) * 100}%"></div>`;
   $("strip").setAttribute("aria-valuenow", String(Math.round(off)));
   $("strip").setAttribute("aria-valuetext", `${fmt(s)} per 500 metres, 2k ${signed(Math.round(off))} seconds`);
-  $("axis").innerHTML = `<span>Slower · ${fmtShort(r.split + AX_SLOW)}</span><span>${r.est ? "Est. 2k" : "2k"} ${fmt(r.split)}</span><span>${fmtShort(r.split + AX_FAST)} · Faster</span>`;
+  $("axis").innerHTML = `<span>Slower · ${fmtShort(r.split + AX_SLOW)}</span><span>${r.est ? "Est. 2k" : "2k"} ${fmt(r.split)}${!r.est && r.test.id !== t.id && r.test.date ? ` (${fmtDate(r.test.date)})` : ""}</span><span>${fmtShort(r.split + AX_FAST)} · Faster</span>`;
 
   // Zone details
   const z = zr.zone || (zr.between ? zr.between[0] : ZONES[0]);
@@ -244,13 +237,20 @@ $("edDelete").addEventListener("click", () => {
 });
 for (const id of ["edDist", "edTime"]) $(id).addEventListener("input", () => { $(id).classList.remove("bad"); $("edErr").textContent = ""; });
 
+function closeMenu() { if (listOpen) { listOpen = false; render(); } }
+$("testBtn").addEventListener("click", () => {
+  if (!selTest()) { openEditor(null); return; }
+  listOpen = !listOpen; $("editor").hidden = true; render();
+});
 $("addTest").addEventListener("click", () => openEditor(null));
-$("switchTest").addEventListener("click", () => { listOpen = !listOpen; render(); });
+$("editTest").addEventListener("click", () => openEditor(selTest()?.id));
+$("exEdit").addEventListener("click", () => openEditor(selTest()?.id));
 $("testList").addEventListener("click", (e) => {
   const b = e.target.closest("[data-id]"); if (!b) return;
   state.sel = b.dataset.id; listOpen = false; $("editor").hidden = true; render();
 });
-$("basis").addEventListener("click", (e) => { const b = e.target.closest("[data-edit]"); if (b) openEditor(b.dataset.edit); });
+document.addEventListener("click", (e) => { if (listOpen && !e.target.closest("#testMenu, #testBtn")) closeMenu(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && listOpen) { closeMenu(); $("testBtn").focus(); } });
 
 // ---- target controls ----
 function switchMode(mode) { const s = currentSplit(); state.mode = mode; setFromSplit(s); render(); }

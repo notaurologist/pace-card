@@ -50,20 +50,26 @@ h1 { font: 700 1.7rem/1 var(--display); margin: 0; letter-spacing: 0.01em; displ
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.based { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.testops { display: flex; gap: 14px; }
-.testops button { border: 0; background: none; padding: 0; color: var(--accent); font-size: 0.85rem; font-weight: 500; }
-.current { margin-top: 4px; font: 600 1.25rem/1.2 var(--display); font-variant-numeric: tabular-nums; }
-.current .when, .current .ex { font: 500 0.85rem var(--body); color: var(--muted); margin-left: 6px; }
-.testlist { margin-top: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.testlist button { display: flex; justify-content: space-between; gap: 12px; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; padding: 10px 14px; text-align: left; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
-.testlist button:first-child { border-top: 0; }
-.testlist .when { color: var(--muted); font-size: 0.82rem; }
+/* The test in use: one card. Tapping it opens the menu to switch, edit or add a test. */
+.testcard { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.testcard[aria-expanded="true"] { border-color: var(--accent); }
+.tc-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.tc-main { font: 600 1.2rem/1.2 var(--display); font-variant-numeric: tabular-nums; }
+.tc-sub { font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tc-chev { flex: none; width: 9px; height: 9px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: translateY(-3px) rotate(45deg); transition: transform 0.15s; }
+.testcard[aria-expanded="true"] .tc-chev { transform: translateY(2px) rotate(-135deg); }
+.testmenu { margin-top: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.testmenu > .label { padding: 10px 14px 2px; }
+.testlist button { display: flex; justify-content: space-between; gap: 12px; width: 100%; border: 0; background: none; padding: 10px 14px; text-align: left; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.testlist .when, .testlist .ex { color: var(--muted); font-size: 0.82rem; }
+.menuacts { display: flex; border-top: 1px solid var(--line); }
+.testmenu > .menuacts:first-child { border-top: 0; }
+.menuacts button { flex: 1; border: 0; background: none; padding: 11px 14px; color: var(--accent); font-size: 0.9rem; font-weight: 500; }
+.menuacts button + button { border-left: 1px solid var(--line); }
 .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px; font-size: 0.88rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.basis { margin-top: 6px; font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.basis button { border: 0; background: none; color: var(--accent); padding: 0; text-decoration: underline; text-underline-offset: 2px; }
 .banner { font-size: 0.82rem; background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
+.banner button { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 
 .editor { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 12px; margin-top: 10px; }
 .presets { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -131,7 +137,7 @@ tr.hit td { background: var(--accent-soft); font-weight: 700; }
 tbody tr { cursor: pointer; }
 .fine { font-size: 0.8rem; color: var(--muted); }
 .fine a { color: var(--accent); }
-@media (prefers-reduced-motion: reduce) { .marker, details > summary::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .marker, details > summary::after, .tc-chev { transition: none; } }
 
 /* Additions for the hosted build */
 html { -webkit-text-size-adjust: 100%; }
@@ -148,4 +154,4 @@ body { margin: 0; padding-top: calc(20px + env(safe-area-inset-top, 0px)); paddi
 .notice button { justify-self: start; border: 0; background: none; color: var(--accent); padding: 0; text-decoration: underline; text-underline-offset: 2px; }
 .share { display: grid; gap: 6px; justify-items: start; }
 #shareUrl { width: 100%; font: 0.85rem var(--body); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-.basis .zsrc { display: block; margin-top: 2px; }
+

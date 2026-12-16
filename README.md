@@ -16,8 +16,22 @@ It's a static site with no build step and no backend. Tests are saved in each ro
 | +seconds target | 2k split + seconds |
 | 2k used for zones and +seconds | the most recent saved 2k by date rowed; with no 2k saved, an estimate from the selected test using Paul's Law (+5 s/500m per doubling of distance), marked "est." |
 | Zones | 2k split + UT2 20–30 s, UT1 12–18 s, AT 5–10 s, TR −2 to +2 s, AN 5 s or more under, from [ErgManiac's zone guide](https://ergmaniac.com/blog/indoor-rowing-training-zones-explained) |
+| Heart rate | % of the max HR you type in: UT2 55–70, UT1 70–80, AT 80–85, TR 85–95, AN 95 and up. No max HR is estimated from age |
+| Stroke rate | UT2 18–20, UT1 20–24, AT 24–28, TR 28–32, AN 32–38 |
 
 All of this lives in [`public/pace.js`](public/pace.js), with tests in [`test/pace.test.js`](test/pace.test.js).
+
+## Sources and how far to trust them
+
+| Formula | Source | Strength | Range |
+|---|---|---|---|
+| Watts | Concept2's own formula for the PM5 | Strong: it is what the monitor computes | Any split |
+| 2k estimate (Paul's Law) | A rule of thumb from a 2004 rec.sport.rowing thread ([thread](https://groups.google.com/g/rec.sport.rowing/c/dSgcYO5yyps)) | Weak: no published validation or error | Meant for tests near 2k (the presets, 1k to 30 min). Treat it as several seconds per 500 m either way, more the further the test is from 2k. A saved 2k always beats it |
+| Pace zones | [ErgManiac's zone guide](https://ergmaniac.com/blog/indoor-rowing-training-zones-explained), a coaching site that cites nothing | Weak alone; British Rowing's GB Rowing Team Training Matrix ([archived PDF](https://web.archive.org/web/20260415122214/https://plus.britishrowing.org/wp-content/uploads/2023/01/GBRowingTeam_TrainingMatrix.pdf)) agrees within about 2 s | Rowers with a recent 2k or a test near 2k |
+| Heart-rate bands | % of max HR, as Concept2 ([heart-rate training](https://www.concept2.com/blog/heart-rate-training-with-your-concept2-erg)) and World Rowing's coach handbook use | Population averages | Rough guide only: the first lactate threshold falls anywhere from about 60 to 90 % of max HR between people (Iannetta et al. 2020, Med Sci Sports Exerc 52:466). A measured max HR matters more than the band |
+| Stroke rates | ErgManiac; British Rowing's matrix gives UT2 18–19, UT1 19–23, AT 24–28, TR 28–36 | Weak to moderate | Guide, not a rule |
+
+Pace Card gives no medical advice. Anyone with a heart or other health concern should talk to a doctor before hard training.
 
 ## Coach links
 
